@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIP 2026 리딩현황 </title>
+
+<style>
+body{margin:0;font-family:Malgun Gothic;background:#f3f6ff;}
+h1{text-align:center;padding:16px;font-size:28px;font-weight:900;color:#1e3a8a;}
+
+.months{text-align:center;margin-bottom:10px;}
+.months button{margin:2px;padding:6px 10px;border:none;border-radius:8px;background:#e5e7eb;font-weight:800;}
+.months button.active{background:#2563eb;color:#fff;}
+
+.top{text-align:center;margin-bottom:10px;}
+button{padding:8px 12px;margin:3px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-weight:800;cursor:pointer;}
+
+.box{background:#fff;margin:12px;padding:12px;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.08);}
+
+.summary{display:flex;gap:8px;margin-bottom:10px;}
+.card{flex:1;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;text-align:center;padding:8px;border-radius:10px;font-weight:700;}
+
+table{width:100%;border-collapse:collapse;table-layout:fixed;}
+th{background:#111827;color:#fff;font-size:12px;padding:8px;}
+td{border:1px solid #e5e7eb;text-align:center;padding:3px;}
+
+input{width:100%;height:34px;text-align:center;font-weight:600;border:1px solid #cbd5e1;border-radius:6px;}
+
+.profit{color:red;font-weight:900;}
+.loss{color:blue;font-weight:900;}
+</style>
+</head>
+
+<body>
+
+<h1>🚀 VIP 2026 리딩현황</h1>
+
+<div class="months" id="months"></div>
+
+<div class="top">
+<button onclick="addRow()">+ 추가</button>
+<button onclick="saveAll()">💾 저장</button>
+<button onclick="loadAll()">📂 불러오기</button>
+<button onclick="resetMonth()">초기화</button>
+</div>
+
+<div id="app"></div>
+
+<script>
+
+let month = new Date().getMonth()+1;
+let data = {};
+
+/* KEY */
+function key(m){
+return "VIP_PRO_MONTH_" + m;
+}
+
+/* 월 버튼 */
+function drawMonths(){
+let box = document.getElementById("months");
+box.innerHTML = "";
+
+for(let i=1;i<=12;i++){
+box.innerHTML += `
+<button class="${i===month?'active':''}" onclick="switchMonth(${i})">${i}월</button>
+`;
+}
+}
+
+/* 월 변경 (무조건 저장 후 이동) */
+function switchMonth(m){
+saveAll(); // ⭐ 핵심: 무조건 저장
+month = m;
+loadAll();
+drawMonths();
+render();
+}
+
+/* 데이터 가져오기 */
+function get(){
+if(!data[month]) data[month] = [];
+return data[month];
+}
+
+/* 계산 */
+function calc(b,s){
+let b1=parseFloat(b), s1=parseFloat(s);
+if(!isNaN(b1)&&!isNaN(s1)&&b1>0){
+return ((s1-b1)/b1)*100;
+}
+return null;
+}
+
+/* 추가 */
+function addRow(){
+get().push({stock:"",strategy:"",theme:"",buy:"",sell:"",stop:"",note:""});
+render();
+}
+
+/* 업데이트 (자동 저장까지 포함) */
+function update(i,k,v){
+get()[i][k]=v;
+saveAll(); // ⭐ 입력 즉시 저장
+updateRow(i);
+updateSummary();
+}
+
+/* 한줄 업데이트 */
+function updateRow(i){
+let r=get()[i];
+let rate=calc(r.buy,r.sell);
+
+let row=document.getElementById("row-"+i);
+if(!row) return;
+
+row.querySelector(".rate").innerText =
+rate!==null?rate.toFixed(2)+"%":"";
+
+row.querySelector(".rate").className =
+"rate "+(rate>0?'profit':rate<0?'loss':'');
+}
+
+/* 삭제 */
+function del(i){
+get().splice(i,1);
+saveAll();
+render();
+}
+
+/* 저장 (현재 월 즉시 저장 + 전체 안전) */
+function saveAll(){
+localStorage.setItem(key(month), JSON.stringify(get()));
+}
+
+/* 불러오기 */
+function loadAll(){
+let d=localStorage.getItem(key(month));
+if(d){
+data[month]=JSON.parse(d);
+}else{
+data[month]=[];
+}
+}
+
+/* 초기화 */
+function resetMonth(){
+if(confirm(month+"월 초기화?")){
+data[month]=[];
+localStorage.removeItem(key(month));
+render();
+}
+}
+
+/* 렌더 */
+function render(){
+
+let list=get();
+
+let html=`
+<div class="box">
+
+<div class="summary">
+<div class="card">총<div id="t">${list.length}</div></div>
+<div class="card">승<div id="w">0</div></div>
+<div class="card">패<div id="l">0</div></div>
+<div class="card">평균<div id="a">0%</div></div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>종목</th><th>전략</th><th>테마</th>
+<th>매수</th><th>매도</th><th>손절</th><th>비고</th>
+<th>수익률</th><th>삭제</th>
+</tr>
+</thead>
+<tbody>
+`;
+
+let win=0,loss=0,sum=0,cnt=0;
+
+list.forEach((r,i)=>{
+let rate=calc(r.buy,r.sell);
+
+if(rate!==null){
+cnt++;
+sum+=rate;
+if(rate>0) win++;
+else loss++;
+}
+
+html+=`
+<tr id="row-${i}">
+<td><input value="${r.stock}" oninput="update(${i},'stock',this.value)"></td>
+<td><input value="${r.strategy}" oninput="update(${i},'strategy',this.value)"></td>
+<td><input value="${r.theme}" oninput="update(${i},'theme',this.value)"></td>
+<td><input value="${r.buy}" oninput="update(${i},'buy',this.value)"></td>
+<td><input value="${r.sell}" oninput="update(${i},'sell',this.value)"></td>
+<td><input value="${r.stop}" oninput="update(${i},'stop',this.value)"></td>
+<td><input value="${r.note}" oninput="update(${i},'note',this.value)"></td>
+
+<td class="rate ${rate>0?'profit':rate<0?'loss':''}">
+${rate!==null?rate.toFixed(2)+'%':''}
+</td>
+
+<td><button style="background:red" onclick="del(${i})">X</button></td>
+</tr>
+`;
+});
+
+let avg=cnt?(sum/cnt).toFixed(2):0;
+
+html+=`</tbody></table></div>`;
+
+document.getElementById("app").innerHTML=html;
+
+document.getElementById("t").innerText=list.length;
+document.getElementById("w").innerText=win;
+document.getElementById("l").innerText=loss;
+document.getElementById("a").innerText=avg+"%";
+}
+
+/* 시작 */
+drawMonths();
+loadAll();
+render();
+
+</script>
+
+</body>
+</html>
